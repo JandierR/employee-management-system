@@ -132,6 +132,40 @@ erDiagram
 
 The API is available locally at `http://localhost:8080`.
 
+### Authentication
+
+Registration and login are public. Public registration always assigns the `USER` role.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Register a user and receive an access token |
+| POST | `/api/auth/login` | Verify credentials and receive an access token |
+
+Both endpoints accept a JSON body containing `username` and `password`:
+
+```json
+{
+  "username": "jane",
+  "password": "your-password"
+}
+```
+
+On success, the response contains a JWT:
+
+```json
+{
+  "token": "<access-token>"
+}
+```
+
+All employee and department endpoints require the token in the `Authorization` header:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+Tokens expire after one hour. JWTs are signed, not encrypted; do not put passwords or other sensitive information in token claims. The security configuration restricts `/api/admin/**` to users with the `ADMIN` role, although no admin endpoints are currently implemented.
+
 ### Department Endpoints
 
 Base path: `/api/departments`
@@ -262,13 +296,13 @@ The application uses this database to store employee and department information.
 
 Open `src/main/resources/application.properties`.
 
-Configure the database connection using environment variables:
+Configure the database connection and JWT signing key using environment variables. Set these in your shell or IDE run configuration; do not put real secrets in source files or commit them:
 
 ```properties
 spring.application.name=Employee-management-system
 
-spring.datasource.url=jdbc:mysql://localhost:3306/employee_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-spring.datasource.username=${DB_USERNAME:root}
+spring.datasource.url=${DB_URL}
+spring.datasource.username=${DB_USER}
 spring.datasource.password=${DB_PASSWORD}
 
 spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
@@ -276,12 +310,19 @@ spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 spring.jpa.hibernate.ddl-auto=update
 spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
+
+jwt.secret=${JWT_SECRET}
+jwt.expiration=3600000
 ```
 
 Set the following environment variables before running the application:
 
-- `DB_USERNAME`: Your MySQL username.
+- `DB_URL`: Your JDBC URL, for example `jdbc:mysql://localhost:3306/employee_db`.
+- `DB_USER`: Your MySQL username.
 - `DB_PASSWORD`: Your MySQL password.
+- `JWT_SECRET`: A strong Base64-encoded random key with at least 32 bytes before encoding.
+
+The application has no fallback JWT signing key and will fail to start if `JWT_SECRET` is missing. Generate a distinct value for each environment and store it in that environment's secret manager or local environment variables. The test profile uses an isolated H2 database and a test-only signing key.
 
 The `spring.jpa.hibernate.ddl-auto=update` setting allows Hibernate to update the database schema based on the entity mappings. It is intended for development environments.
 
@@ -324,7 +365,7 @@ You can test the main operations, including:
 - Deleting records.
 - Checking the backend connection.
 
-The project currently includes a Spring Boot application context loading test.
+The project includes controller, service, repository, CRUD integration, and JWT security tests, including token rejection, CORS preflight, and role authorization coverage.
 
 ## Frontend Integration
 
