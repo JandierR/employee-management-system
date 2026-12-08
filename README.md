@@ -11,6 +11,8 @@ This backend is part of a full-stack Employee Management System, with a separate
 | Java 17 | Programming language |
 | Spring Boot 4.1.0 | Backend application framework |
 | Spring Web MVC | REST API development |
+| Spring Security | Stateless API authentication and role-based authorization |
+| JJWT | JSON Web Token creation and validation |
 | Spring Data JPA | Database access and persistence |
 | Hibernate | ORM implementation |
 | MySQL | Relational database |
@@ -24,6 +26,10 @@ This backend is part of a full-stack Employee Management System, with a separate
 - **Department Management:** Create, retrieve, update, and delete departments.
 - **Employee-Department Relationship:** Associate each employee with a department.
 - **Filtering by Department:** Retrieve employees belonging to a specific department.
+- **Authentication:** Register and log in with username and password; receive a signed JWT for protected API requests.
+- **Authorization:** Require authentication for employee and department endpoints, with an `ADMIN` role rule for `/api/admin/**`.
+- **Password Security:** Hash user passwords with BCrypt rather than storing plaintext passwords.
+- **CORS:** Allow browser requests from the configured frontend origin, including bearer-token authorization headers.
 - **Data Validation:** Validate incoming requests using Jakarta Bean Validation.
 - **DTO Mapping:** Separate API data transfer objects from database entities.
 - **Exception Handling:** Handle missing resources and database integrity conflicts.
@@ -37,21 +43,32 @@ The application follows a layered architecture to separate responsibilities and 
 src/main/java/me/employeemanagementsystem/
 │
 ├── controller/
+│   ├── AuthController.java
 │   ├── DepartmentController.java
 │   ├── EmployeeController.java
 │   └── TestController.java
 │
 ├── dto/
+│   ├── AuthResponse.java
 │   ├── DepartmentDto.java
-│   └── EmployeeDto.java
+│   ├── EmployeeDto.java
+│   ├── LoginRequest.java
+│   └── RegisterRequest.java
 │
 ├── entity/
 │   ├── Department.java
-│   └── Employee.java
+│   ├── Employee.java
+│   ├── Role.java
+│   └── User.java
 │
 ├── exception/
+│   ├── DuplicateResourceException.java
 │   ├── GlobalExceptionHandler.java
 │   └── ResourceNotFoundException.java
+│
+├── config/
+│   ├── CorsConfig.java
+│   └── SecurityConfig.java
 │
 ├── mapper/
 │   ├── DepartmentMapper.java
@@ -59,14 +76,20 @@ src/main/java/me/employeemanagementsystem/
 │
 ├── repository/
 │   ├── DepartmentRepository.java
-│   └── EmployeeRepository.java
+│   ├── EmployeeRepository.java
+│   └── UserRepository.java
+│
+├── security/
+│   ├── JwtAuthenticationFilter.java
+│   └── JwtService.java
 │
 ├── service/
 │   ├── DepartmentService.java
 │   ├── EmployeeService.java
 │   └── impl/
 │       ├── DepartmentServiceImpl.java
-│       └── EmployeeServiceImpl.java
+│       ├── EmployeeServiceImpl.java
+│       └── CustomUserDetailsService.java
 │
 └── EmployeeManagementSystemApplication.java
 ```
@@ -80,10 +103,12 @@ src/main/java/me/employeemanagementsystem/
 - **DTO:** Defines the data exchanged between the frontend and backend.
 - **Mapper:** Converts entities into DTOs and vice versa.
 - **Exception:** Handles application errors, including missing resources and database integrity violations.
+- **Security:** `SecurityConfig` defines public and protected routes, stateless sessions, password hashing, CORS integration, and role rules. `JwtAuthenticationFilter` validates bearer tokens, while `JwtService` creates and verifies JWTs.
+- **Authentication service:** `CustomUserDetailsService` loads persisted users for Spring Security; `AuthController` exposes registration and login.
 
 ## Database Design
 
-The application uses two main entities: `Department` and `Employee`.
+The application uses `Department` and `Employee` for organization data, plus a `User` entity for authentication and authorization.
 
 A department can have multiple employees, while each employee must belong to one department. This relationship is implemented using JPA's `@ManyToOne` mapping.
 
@@ -106,7 +131,16 @@ erDiagram
         String status
         String position
     }
+
+    USER {
+        Long id PK
+        String username UK
+        String password "BCrypt hash"
+        String role
+    }
 ```
+
+`User` accounts are stored separately from employee records. Public registration creates accounts with the `USER` role; the API does not currently provide an admin-user management endpoint.
 
 ### Department
 
@@ -158,6 +192,8 @@ On success, the response contains a JWT:
 }
 ```
 
+Both authentication endpoints return **200 OK** on success. Registration with an existing username returns **400 Bad Request**.
+
 All employee and department endpoints require the token in the `Authorization` header:
 
 ```http
@@ -165,6 +201,8 @@ Authorization: Bearer <access-token>
 ```
 
 Tokens expire after one hour. JWTs are signed, not encrypted; do not put passwords or other sensitive information in token claims. The security configuration restricts `/api/admin/**` to users with the `ADMIN` role, although no admin endpoints are currently implemented.
+
+Protected requests without valid authentication receive **401 Unauthorized**. A logged-in user without the required role receives **403 Forbidden**.
 
 ### Department Endpoints
 
@@ -321,6 +359,7 @@ Set the following environment variables before running the application:
 - `DB_USER`: Your MySQL username.
 - `DB_PASSWORD`: Your MySQL password.
 - `JWT_SECRET`: A strong Base64-encoded random key with at least 32 bytes before encoding.
+- `FRONTEND_URL` (optional): The allowed frontend origin for CORS; defaults to `http://localhost:5173`.
 
 The application has no fallback JWT signing key and will fail to start if `JWT_SECRET` is missing. Generate a distinct value for each environment and store it in that environment's secret manager or local environment variables. The test profile uses an isolated H2 database and a test-only signing key.
 
@@ -376,7 +415,7 @@ The frontend communicates with the REST API through HTTP requests using Axios. T
 **Frontend Repository:**  
 [Employee Management System – Frontend](https://github.com/JandierR/employee-management-system-frontend)
 
-The backend currently allows cross-origin requests from the local frontend development server at `http://localhost:5173`.
+Cross-origin requests are allowed from the origin configured by `FRONTEND_URL` (default: `http://localhost:5173`). CORS permits the `Authorization` header used to send bearer tokens.
 
 ## Author
 
