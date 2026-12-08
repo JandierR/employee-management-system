@@ -1,6 +1,8 @@
 package me.employeemanagementsystem.integration;
 
+import me.employeemanagementsystem.dto.AuthResponse;
 import me.employeemanagementsystem.dto.DepartmentDto;
+import me.employeemanagementsystem.dto.RegisterRequest;
 import me.employeemanagementsystem.repository.DepartmentRepository;
 import me.employeemanagementsystem.repository.EmployeeRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -15,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,10 +39,22 @@ public class DepartmentIntegrationTest {
     @Autowired
     private EmployeeRepository employeeRepository;
 
+    private String authorizationHeader;
+
     @BeforeEach
     void setUp(){
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
+        RegisterRequest request = new RegisterRequest("department-test-" + UUID.randomUUID(), "test-password");
+        AtomicReference<AuthResponse> authResponse = new AtomicReference<>();
+        assertThat(mockMvcTester.post().uri("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .hasStatusOk()
+                .bodyJson()
+                .convertTo(AuthResponse.class)
+                .satisfies(authResponse::set);
+        authorizationHeader = "Bearer " + authResponse.get().token();
     }
 
 
@@ -49,6 +64,7 @@ public class DepartmentIntegrationTest {
         AtomicReference<Long> generateId = new AtomicReference<>();
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -64,6 +80,7 @@ public class DepartmentIntegrationTest {
         Long departmentId = generateId.get();
 
         assertThat(mockMvcTester.get().uri("/api/departments/{id}", departmentId)
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest)))
                 .hasStatusOk()
@@ -78,6 +95,7 @@ public class DepartmentIntegrationTest {
         DepartmentDto updateRequest = new DepartmentDto(departmentId, "Engineering", "Engineering Description");
 
         assertThat(mockMvcTester.put().uri("/api/departments/{id}", departmentId)
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(updateRequest)))
                 .hasStatusOk()
@@ -89,10 +107,12 @@ public class DepartmentIntegrationTest {
                 });
 
 
-        assertThat(mockMvcTester.delete().uri("/api/departments/{id}", departmentId))
+        assertThat(mockMvcTester.delete().uri("/api/departments/{id}", departmentId)
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk();
 
-        assertThat(mockMvcTester.get().uri("/api/departments/{id}", departmentId))
+        assertThat(mockMvcTester.get().uri("/api/departments/{id}", departmentId)
+                .header("Authorization", authorizationHeader))
                 .hasStatus(HttpStatus.NOT_FOUND);
     }
 
@@ -101,6 +121,7 @@ public class DepartmentIntegrationTest {
         DepartmentDto createRequest = new DepartmentDto(null, "IT", "IT Description");
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -113,6 +134,7 @@ public class DepartmentIntegrationTest {
                 });
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest)))
                 .hasStatus(HttpStatus.CONFLICT);
@@ -127,6 +149,7 @@ public class DepartmentIntegrationTest {
 
         //POST for the FIRST department -> createRequest1
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest1)))
                 .hasStatus(HttpStatus.CREATED)
@@ -140,6 +163,7 @@ public class DepartmentIntegrationTest {
 
         //POST for the SECOND department -> createRequest2
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createRequest2)))
                 .hasStatus(HttpStatus.CREATED)
@@ -153,7 +177,8 @@ public class DepartmentIntegrationTest {
 
 
         //Get all Departments
-        assertThat(mockMvcTester.get().uri("/api/departments"))
+        assertThat(mockMvcTester.get().uri("/api/departments")
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk()
                 .bodyJson()
                 .convertTo(InstanceOfAssertFactories.list(DepartmentDto.class))

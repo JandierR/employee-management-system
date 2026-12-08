@@ -1,7 +1,9 @@
 package me.employeemanagementsystem.integration;
 
+import me.employeemanagementsystem.dto.AuthResponse;
 import me.employeemanagementsystem.dto.DepartmentDto;
 import me.employeemanagementsystem.dto.EmployeeDto;
+import me.employeemanagementsystem.dto.RegisterRequest;
 import me.employeemanagementsystem.repository.DepartmentRepository;
 import me.employeemanagementsystem.repository.EmployeeRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -16,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,10 +40,22 @@ public class EmployeeIntegrationTest {
     @Autowired
     private MockMvcTester mockMvcTester;
 
+    private String authorizationHeader;
+
     @BeforeEach
     void setUp(){
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
+        RegisterRequest request = new RegisterRequest("employee-test-" + UUID.randomUUID(), "test-password");
+        AtomicReference<AuthResponse> authResponse = new AtomicReference<>();
+        assertThat(mockMvcTester.post().uri("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .hasStatusOk()
+                .bodyJson()
+                .convertTo(AuthResponse.class)
+                .satisfies(authResponse::set);
+        authorizationHeader = "Bearer " + authResponse.get().token();
     }
 
     @Test
@@ -52,6 +67,7 @@ public class EmployeeIntegrationTest {
 
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createDepartmentRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -72,6 +88,7 @@ public class EmployeeIntegrationTest {
         AtomicReference<Long> employeeGeneratedId = new AtomicReference<>();
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createEmployeeRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -90,7 +107,8 @@ public class EmployeeIntegrationTest {
 
         Long employeeId = employeeGeneratedId.get();
 
-        assertThat(mockMvcTester.get().uri("/api/employees/{id}", employeeId))
+        assertThat(mockMvcTester.get().uri("/api/employees/{id}", employeeId)
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk()
                 .bodyJson()
                 .convertTo(EmployeeDto.class)
@@ -107,6 +125,7 @@ public class EmployeeIntegrationTest {
                 "Leonardo@gmail.com", departmentId, "Inactive", "Artist");
 
         assertThat(mockMvcTester.put().uri("/api/employees/{id}", employeeId)
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(updateEmployeeRequest)))
                 .hasStatusOk()
@@ -121,10 +140,12 @@ public class EmployeeIntegrationTest {
                     assertThat(responseDto.getPosition()).isEqualTo("Artist");
                 });
 
-        assertThat(mockMvcTester.delete().uri("/api/employees/{id}", employeeId))
+        assertThat(mockMvcTester.delete().uri("/api/employees/{id}", employeeId)
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk();
 
-        assertThat(mockMvcTester.get().uri("/api/employees/{id}", employeeId))
+        assertThat(mockMvcTester.get().uri("/api/employees/{id}", employeeId)
+                .header("Authorization", authorizationHeader))
                 .hasStatus(HttpStatus.NOT_FOUND);
 
         assertThat(departmentRepository.existsById(departmentId)).isTrue();
@@ -143,6 +164,7 @@ public class EmployeeIntegrationTest {
 
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createDepartmentRequest1)))
                 .hasStatus(HttpStatus.CREATED)
@@ -160,6 +182,7 @@ public class EmployeeIntegrationTest {
 
         AtomicReference<Long> ITDepartmentGeneratedId = new AtomicReference<>();
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createDepartmentRequest2)))
                 .hasStatus(HttpStatus.CREATED)
@@ -179,6 +202,7 @@ public class EmployeeIntegrationTest {
 
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createJandierEmployeeRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -198,6 +222,7 @@ public class EmployeeIntegrationTest {
                 "Leonardo@gmail.com", engineeringDepartmentId, "Inactive", "Artist");
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createLeonardoEmployeeRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -219,6 +244,7 @@ public class EmployeeIntegrationTest {
                 "Papaski@gmail.com", ITDepartmentId, "Inactive", "Football Player");
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createPabloEmployeeRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -235,7 +261,8 @@ public class EmployeeIntegrationTest {
                 });
 
 
-        assertThat(mockMvcTester.get().uri("/api/employees/department/{id}", engineeringDepartmentId))
+        assertThat(mockMvcTester.get().uri("/api/employees/department/{id}", engineeringDepartmentId)
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk()
                 .bodyJson()
                 .convertTo(InstanceOfAssertFactories.list(EmployeeDto.class))
@@ -268,11 +295,13 @@ public class EmployeeIntegrationTest {
 
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createEmployeeRequest)))
                 .hasStatus(HttpStatus.NOT_FOUND);
 
-        assertThat(mockMvcTester.get().uri("/api/employees"))
+        assertThat(mockMvcTester.get().uri("/api/employees")
+                .header("Authorization", authorizationHeader))
                 .hasStatusOk()
                 .bodyJson()
                 .convertTo(InstanceOfAssertFactories.list(EmployeeDto.class))
@@ -286,6 +315,7 @@ public class EmployeeIntegrationTest {
         AtomicReference<Long> departmentGeneratedId = new AtomicReference<>();
 
         assertThat(mockMvcTester.post().uri("/api/departments")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createDepartmentRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -302,6 +332,7 @@ public class EmployeeIntegrationTest {
                 "Janro@gmail.com", departmentId, "Active", "Software Engineer");
 
         assertThat(mockMvcTester.post().uri("/api/employees")
+                .header("Authorization", authorizationHeader)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createEmployeeRequest)))
                 .hasStatus(HttpStatus.CREATED)
@@ -309,7 +340,8 @@ public class EmployeeIntegrationTest {
                 .convertTo(EmployeeDto.class)
                 .satisfies(responseDto -> assertThat(responseDto.getId()).isNotNull());
 
-        assertThat(mockMvcTester.delete().uri("/api/departments/{id}", departmentId))
+        assertThat(mockMvcTester.delete().uri("/api/departments/{id}", departmentId)
+                .header("Authorization", authorizationHeader))
                 .hasStatus(HttpStatus.CONFLICT);
 
         assertThat(departmentRepository.existsById(departmentId)).isTrue();

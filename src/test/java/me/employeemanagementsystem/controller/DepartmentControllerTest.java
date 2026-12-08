@@ -2,10 +2,12 @@ package me.employeemanagementsystem.controller;
 
 import me.employeemanagementsystem.dto.DepartmentDto;
 import me.employeemanagementsystem.exception.ResourceNotFoundException;
+import me.employeemanagementsystem.security.JwtAuthenticationFilter;
 import me.employeemanagementsystem.service.DepartmentService;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,6 +24,7 @@ import static org.mockito.Mockito.*;
 
 
 @WebMvcTest(DepartmentController.class)
+@AutoConfigureMockMvc(addFilters = false)
 class DepartmentControllerTest {
 
     @Autowired
@@ -29,6 +32,9 @@ class DepartmentControllerTest {
 
     @MockitoBean
     private DepartmentService departmentService;
+
+    @MockitoBean
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Autowired
     ObjectMapper objectMapper;
